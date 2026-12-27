@@ -1,699 +1,563 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" class="dark">
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>站點健康與備份監控儀表板 (Internal)</title>
-    <!-- 載入 Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 載入 Google Fonts: Inter 與 JetBrains Mono (等寬字體用於時間戳記、檔案大小與指標) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        /* 自訂細微捲軸與動畫 */
-        body {
-            background-color: #09090b; /* zinc-950 */
-            color: #f4f4f5; /* zinc-100 */
-        }
-        .pulse-dot {
-            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-            animation: pulse-green 2s infinite;
-        }
-        @keyframes pulse-green {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-        /* 平滑展開動畫 */
-        .collapsible-content {
-            transition: max-height 0.3s ease-out, opacity 0.25s ease-out;
-            overflow: hidden;
-        }
-        pre::-webkit-scrollbar {
-            height: 6px;
-            width: 6px;
-        }
-        pre::-webkit-scrollbar-track {
-            background: #18181b;
-        }
-        pre::-webkit-scrollbar-thumb {
-            background: #3f3f46;
-            border-radius: 9999px;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>站點健康與備份監控儀表板</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #171f30;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-bg: rgba(239, 68, 68, 0.14);
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 18px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+
+    .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(34,197,94,.35); }
+    .badge.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(245,158,11,.35); }
+    .badge.err { color: var(--err); background: var(--err-bg); border-color: rgba(239,68,68,.35); }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .card-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .card-value {
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 24px 0 12px;
+    }
+
+    .section-title h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .section-title span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .site-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .site-name {
+      font-weight: 700;
+      font-size: 15px;
+      word-break: break-all;
+    }
+
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(139, 155, 180, 0.16);
+    }
+
+    .kv-row:last-child { border-bottom: none; }
+    .kv-row span:first-child { color: var(--muted); }
+
+    .backup-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid rgba(139, 155, 180, 0.16);
+      word-break: break-all;
+    }
+
+    th { color: var(--muted); font-weight: 600; }
+
+    .error-banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--err-bg);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 13px;
+    }
+
+    details {
+      margin-top: 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+
+    summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+
+    pre {
+      margin: 12px 0 0;
+      padding: 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 28px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
-    <!-- 主容器 -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <span class="dot" id="headerDot"></span>
+        <h1>站點健康與備份監控儀表板</h1>
+        <span class="badge">Internal</span>
+        <span class="badge">Cloudflare Access</span>
+        <span class="badge" id="dataModeBadge">LOADING</span>
+      </div>
+      <div class="controls">
+        <span class="badge" id="countdownBadge">自動更新 (60s)</span>
+        <button type="button" id="refreshBtn">立即重新整理</button>
+      </div>
+    </header>
 
-        <!-- 頂部標頭列 (Header) -->
-        <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-zinc-800/80">
-            <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></div>
-                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
-                        站點健康與備份監控儀表板 <span class="text-zinc-500 font-normal text-lg">(Internal)</span>
-                    </h1>
-                    <!-- Cloudflare Access 保護標籤 -->
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                        </svg>
-                        Cloudflare Access
-                    </span>
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono bg-zinc-800/80 text-zinc-400 border border-zinc-700/60" title="目前為模擬資料，可切換串接 Worker API /api/status">
-                        MOCK DATA
-                    </span>
-                </div>
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-zinc-400 font-mono">
-                    <span class="flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        目前時間：<span id="live-clock" class="text-zinc-200">--:--:--</span>
-                    </span>
-                    <span class="text-zinc-700 hidden sm:inline">|</span>
-                    <span>最後更新：<span id="last-updated" class="text-zinc-200">--</span></span>
-                </div>
-            </div>
-
-            <!-- 控制按鈕群 -->
-            <div class="flex flex-wrap items-center gap-2.5">
-                <!-- 自動重新整理開關 -->
-                <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs sm:text-sm text-zinc-300 cursor-pointer hover:border-zinc-700 transition select-none">
-                    <input type="checkbox" id="auto-refresh-toggle" class="sr-only peer" checked>
-                    <div class="relative w-8 h-4.5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-emerald-600 peer-checked:after:bg-white"></div>
-                    <span>自動更新 <span id="countdown-badge" class="font-mono text-zinc-500">(60s)</span></span>
-                </label>
-
-                <!-- 立即重新整理按鈕 -->
-                <button id="refresh-btn" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-100 hover:bg-white active:scale-[0.98] text-zinc-950 text-xs sm:text-sm font-semibold transition cursor-pointer shadow-sm">
-                    <svg id="refresh-icon" class="w-4 h-4 transition-transform duration-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                    立即重新整理
-                </button>
-            </div>
-        </header>
-
-        <!-- 訊息提示列 (取代 alert) -->
-        <div id="toast-bar" class="hidden rounded-lg px-4 py-2.5 text-xs sm:text-sm font-medium border flex items-center justify-between transition-all"></div>
-
-        <!-- KPI 總覽列 -->
-        <section aria-label="系統總覽指標" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- 總體狀態 -->
-            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-4 sm:p-5 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-zinc-400 font-medium">
-                    <span>整體系統狀態</span>
-                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span id="kpi-overall-status" class="text-xl sm:text-2xl font-bold text-emerald-400">正常運作</span>
-                </div>
-                <p class="mt-1.5 text-xs text-zinc-500">所有監控端點與備份均符合預期</p>
-            </div>
-
-            <!-- 在線站點數 -->
-            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-4 sm:p-5 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-zinc-400 font-medium">
-                    <span>監控站點狀態</span>
-                    <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"/></svg>
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span id="kpi-sites-online" class="text-2xl font-bold font-mono text-white">3 / 3</span>
-                    <span class="text-xs font-medium text-emerald-400">在線</span>
-                </div>
-                <p class="mt-1.5 text-xs text-zinc-500">含 cttaichi 與 ecloudedge 網域</p>
-            </div>
-
-            <!-- 平均回應延遲 -->
-            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-4 sm:p-5 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-zinc-400 font-medium">
-                    <span>平均回應延遲</span>
-                    <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                </div>
-                <div class="mt-3 flex items-baseline gap-1.5">
-                    <span id="kpi-avg-latency" class="text-2xl font-bold font-mono text-white">--</span>
-                    <span class="text-sm font-mono text-zinc-400">ms</span>
-                </div>
-                <p class="mt-1.5 text-xs text-zinc-500">Cloudflare 邊緣節點 HTTP 探測</p>
-            </div>
-
-            <!-- 最新資料庫備份距今 -->
-            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-4 sm:p-5 flex flex-col justify-between">
-                <div class="flex items-center justify-between text-xs text-zinc-400 font-medium">
-                    <span>最新 DB 備份距今</span>
-                    <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
-                </div>
-                <div class="mt-3 flex items-baseline gap-2">
-                    <span id="kpi-backup-age" class="text-2xl font-bold font-mono text-white">--</span>
-                    <span id="kpi-backup-pill" class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">正常</span>
-                </div>
-                <p class="mt-1.5 text-xs text-zinc-500">警示門檻：超過 26 小時未更新</p>
-            </div>
-        </section>
-
-        <!-- 區塊一：監控網站健康狀態 -->
-        <section aria-label="監控網站健康狀態" class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <h2 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
-                    <span class="w-1.5 h-5 rounded-full bg-emerald-500"></span>
-                    監控網站健康狀態
-                </h2>
-                <span class="text-xs text-zinc-500 font-mono">Worker Cron Trigger · 每 5 分鐘探測一次</span>
-            </div>
-
-            <!-- 站點卡片網格 -->
-            <div id="sites-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <!-- 由 JS 動態渲染 -->
-            </div>
-        </section>
-
-        <!-- 區塊二：資料庫備份狀態 (Cloudflare R2) -->
-        <section aria-label="資料庫備份狀態" class="space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <h2 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
-                    <span class="w-1.5 h-5 rounded-full bg-sky-500"></span>
-                    資料庫備份狀態 <span class="text-zinc-400 font-normal text-sm">(Cloudflare R2)</span>
-                </h2>
-                <div class="flex items-center gap-2 text-xs font-mono text-zinc-400">
-                    <span class="px-2 py-1 rounded bg-zinc-900 border border-zinc-800">Bucket: <span class="text-sky-400">taichi-game-database-backup</span></span>
-                    <span class="px-2 py-1 rounded bg-zinc-900 border border-zinc-800">DB: <span class="text-zinc-200">taichiGame</span></span>
-                </div>
-            </div>
-
-            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl overflow-hidden">
-                <!-- 最新備份摘要卡 -->
-                <div class="p-4 sm:p-6 border-b border-zinc-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-zinc-900/40">
-                    <div class="space-y-1.5 min-w-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-xs font-medium text-zinc-400 uppercase tracking-wider">最新備份檔案</span>
-                            <span id="latest-backup-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                正常（未逾期）
-                            </span>
-                        </div>
-                        <p id="latest-backup-filename" class="text-sm sm:text-base font-mono font-semibold text-white break-all">
-                            --
-                        </p>
-                        <p class="text-xs text-zinc-400 font-mono">
-                            上傳時間：<span id="latest-backup-time" class="text-zinc-200">--</span>
-                        </p>
-                    </div>
-                    <div class="flex items-center gap-6 shrink-0">
-                        <div>
-                            <div class="text-xs text-zinc-500">檔案大小</div>
-                            <div id="latest-backup-size" class="text-xl font-mono font-bold text-white">--</div>
-                        </div>
-                        <div class="h-8 w-px bg-zinc-800"></div>
-                        <div>
-                            <div class="text-xs text-zinc-500">新鮮度上限</div>
-                            <div class="text-xl font-mono font-semibold text-zinc-300">26h</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 最近 5 筆備份紀錄表格 -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-zinc-800/80 text-xs font-medium text-zinc-400 bg-zinc-950/40">
-                                <th class="py-3 px-4 sm:px-6">備份檔案名稱</th>
-                                <th class="py-3 px-4">上傳時間</th>
-                                <th class="py-3 px-4 text-right">檔案大小</th>
-                                <th class="py-3 px-4">容量趨勢</th>
-                                <th class="py-3 px-4 sm:px-6 text-right">狀態</th>
-                            </tr>
-                        </thead>
-                        <tbody id="backup-table-body" class="divide-y divide-zinc-800/60 text-xs sm:text-sm font-mono">
-                            <!-- 由 JS 動態渲染 -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- 區塊三：可折疊的 Worker API /api/status JSON 規格面板 -->
-        <section aria-label="Worker API 串接規格" class="bg-zinc-900/50 border border-zinc-800/80 rounded-xl overflow-hidden">
-            <button id="api-toggle-btn" type="button" class="w-full px-4 sm:px-6 py-4 flex items-center justify-between text-left hover:bg-zinc-800/40 transition cursor-pointer">
-                <div class="flex items-center gap-2.5">
-                    <svg class="w-4 h-4 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-                    </svg>
-                    <span class="text-sm font-semibold text-zinc-200">串接說明：預期 <code class="font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">/api/status</code> JSON 回應格式</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-zinc-400">
-                    <span id="api-toggle-label">展開檢視</span>
-                    <svg id="api-toggle-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </div>
-            </button>
-
-            <div id="api-panel-content" class="collapsible-content max-h-0 opacity-0">
-                <div class="px-4 sm:px-6 pb-5 pt-2 border-t border-zinc-800/80 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
-                        <p>日後只需在 Cloudflare Worker 綁定 R2 Bucket（<code class="text-zinc-200 font-mono">BACKUP_BUCKET</code>）並將本頁 <code class="text-zinc-200 font-mono">USE_MOCK_DATA</code> 改為 <code class="text-zinc-200 font-mono">false</code> 即可直接串接。</p>
-                        <button id="copy-json-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition cursor-pointer">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                            複製 JSON 範例
-                        </button>
-                    </div>
-                    <pre id="json-schema-preview" class="p-4 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-300 overflow-x-auto leading-relaxed"></pre>
-                </div>
-            </div>
-        </section>
-
-        <!-- 頁尾 -->
-        <footer class="pt-2 pb-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-600">
-            <span>部署於 Cloudflare Pages · 由 Cloudflare Access 保護內部存取</span>
-            <span class="font-mono">API Endpoint: /api/status</span>
-        </footer>
+    <div class="meta-bar">
+      <div>目前時間：<span id="nowClock">--</span></div>
+      <div>最後更新：<span id="lastChecked">--</span></div>
     </div>
 
-    <script>
-        /**
-         * =====================================================================
-         * 組態設定
-         * 日後串接 Cloudflare Worker 時，將 USE_MOCK_DATA 改為 false 即可
-         * =====================================================================
-         */
-        const CONFIG = {
-            USE_MOCK_DATA: false,
-            API_ENDPOINT: "https://taichi-monitor-api.taichikao809.workers.dev/api/status",
-            AUTO_REFRESH_SECONDS: 60,
-            BACKUP_STALE_HOURS: 26,
-        };
+    <div class="error-banner" id="errorBanner"></div>
 
-        /**
-         * 產生擬真的模擬資料（格式與實際 Worker /api/status 完全相容）
-         */
-        function buildMockPayload() {
-            const now = Date.now();
-            // 模擬輕微的延遲波動，讓重新整理時更有真實感
-            const jitter = () => Math.floor(Math.random() * 26) - 10;
+    <section class="grid-4">
+      <div class="card">
+        <div class="card-label">整體系統狀態</div>
+        <div class="card-value" id="overallStatus">--</div>
+        <div class="card-sub" id="overallSub">等待監控資料</div>
+      </div>
+      <div class="card">
+        <div class="card-label">監控站點狀態</div>
+        <div class="card-value" id="sitesOnline">-- / --</div>
+        <div class="card-sub">含 cttaichi 與 ecloudedge 網域</div>
+      </div>
+      <div class="card">
+        <div class="card-label">平均回應延遲</div>
+        <div class="card-value" id="avgLatency">-- ms</div>
+        <div class="card-sub">Cloudflare 邊緣節點 HTTP 探測</div>
+      </div>
+      <div class="card">
+        <div class="card-label">最新 DB 備份距今</div>
+        <div class="card-value" id="backupAge">--</div>
+        <div class="card-sub">警示門檻：超過 26 小時未更新</div>
+      </div>
+    </section>
 
-            return {
-                generatedAt: new Date(now).toISOString(),
-                sites: [
-                    {
-                        id: 'cttaichi-www',
-                        domain: 'www.cttaichi.org',
-                        label: 'WordPress',
-                        status: 'up',
-                        httpCode: 200,
-                        latencyMs: Math.max(40, 148 + jitter()),
-                        uptimePct: 99.98,
-                        // 近 24 次探測狀態 (1=正常, 0.5=偏慢, 0=異常)
-                        sparkline: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.5,1,1,1,1,1,1,1,1,1],
-                        cspStatus: 'Enforcing',
-                        sslDaysLeft: 64,
-                        lastCheckedAt: new Date(now - 90 * 1000).toISOString(),
-                    },
-                    {
-                        id: 'cttaichi-game',
-                        domain: 'game.cttaichi.org',
-                        label: '太極拳競賽管理系統',
-                        status: 'up',
-                        httpCode: 200,
-                        latencyMs: Math.max(40, 192 + jitter()),
-                        uptimePct: 99.95,
-                        sparkline: [1,1,1,1,1,1,1,1,1,0.5,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-                        cspStatus: 'Report-Only',
-                        sslDaysLeft: 51,
-                        lastCheckedAt: new Date(now - 85 * 1000).toISOString(),
-                    },
-                    {
-                        id: 'ecloudedge-www',
-                        domain: 'www.ecloudedge.com',
-                        label: 'WordPress',
-                        status: 'up',
-                        httpCode: 200,
-                        latencyMs: Math.max(40, 121 + jitter()),
-                        uptimePct: 100.0,
-                        sparkline: [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-                        cspStatus: 'Enforcing',
-                        sslDaysLeft: 78,
-                        lastCheckedAt: new Date(now - 70 * 1000).toISOString(),
-                    }
-                ],
-                backup: {
-                    bucket: 'taichi-game-database-backup',
-                    database: 'taichiGame',
-                    latest: {
-                        filename: 'taichiGame_2026-12-27_084620.sql.gz',
-                        uploadedAt: new Date(now - 2 * 3600 * 1000).toISOString(), // 模擬約 2 小時前
-                        sizeBytes: 48627712, // ~46.38 MB
-                    },
-                    history: [
-                        {
-                            filename: 'taichiGame_2026-12-27_084620.sql.gz',
-                            uploadedAt: new Date(now - 2 * 3600 * 1000).toISOString(),
-                            sizeBytes: 48627712,
-                        },
-                        {
-                            filename: 'taichiGame_2026-12-26_084512.sql.gz',
-                            uploadedAt: new Date(now - 26 * 3600 * 1000).toISOString(),
-                            sizeBytes: 48192004,
-                        },
-                        {
-                            filename: 'taichiGame_2026-12-25_084509.sql.gz',
-                            uploadedAt: new Date(now - 50 * 3600 * 1000).toISOString(),
-                            sizeBytes: 47910420,
-                        },
-                        {
-                            filename: 'taichiGame_2026-12-24_084503.sql.gz',
-                            uploadedAt: new Date(now - 74 * 3600 * 1000).toISOString(),
-                            sizeBytes: 47488112,
-                        },
-                        {
-                            filename: 'taichiGame_2026-12-23_084518.sql.gz',
-                            uploadedAt: new Date(now - 98 * 3600 * 1000).toISOString(),
-                            sizeBytes: 47022100,
-                        }
-                    ]
-                }
-            };
+    <div class="section-title">
+      <h2>監控網站健康狀態</h2>
+      <span>Worker Cron Trigger · 每 5 分鐘探測一次</span>
+    </div>
+    <section class="grid-3" id="sitesGrid"></section>
+
+    <div class="section-title">
+      <h2>資料庫備份狀態 (Cloudflare R2)</h2>
+      <span id="bucketMeta">Bucket: --</span>
+    </div>
+    <section class="card">
+      <div class="backup-summary">
+        <div>
+          <div class="card-label">最新備份檔案</div>
+          <div id="latestKey" style="font-weight:700;font-size:14px;word-break:break-all;">--</div>
+          <div class="card-sub" id="latestUploaded">上傳時間：--</div>
+        </div>
+        <div>
+          <div class="card-label">檔案大小</div>
+          <div class="card-value" style="font-size:20px;" id="latestSize">--</div>
+        </div>
+        <div>
+          <div class="card-label">備份新鮮度</div>
+          <div style="margin-top:4px;"><span class="badge" id="staleBadge">--</span></div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>備份檔案名稱</th>
+            <th>上傳時間</th>
+            <th>檔案大小</th>
+          </tr>
+        </thead>
+        <tbody id="recentBackupsBody">
+          <tr><td colspan="3" style="color:var(--muted);">尚無備份紀錄</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <details>
+      <summary>原始 JSON 回應（除錯用）</summary>
+      <pre id="rawJson">--</pre>
+    </details>
+
+    <footer>
+      <div>部署於 Cloudflare Pages · 由 Cloudflare Access 保護內部存取</div>
+      <div id="endpointFooter">API Endpoint: --</div>
+    </footer>
+  </div>
+
+  <script>
+    const USE_MOCK_DATA = false;
+    const API_ENDPOINT = "https://taichi-monitor-api.taichikao809.workers.dev/api/status";
+    const REFRESH_INTERVAL_SEC = 60;
+
+    const MOCK_DATA = {
+      checkedAt: new Date().toISOString(),
+      sites: [
+        { name: "www.cttaichi.org", url: "https://www.cttaichi.org", ok: true, status: 200, latencyMs: 180, cspPresent: false, cspReportOnly: true },
+        { name: "game.cttaichi.org", url: "https://game.cttaichi.org", ok: true, status: 200, latencyMs: 150, cspPresent: false, cspReportOnly: true },
+        { name: "www.ecloudedge.com", url: "https://www.ecloudedge.com", ok: true, status: 200, latencyMs: 220, cspPresent: false, cspReportOnly: true }
+      ],
+      backups: {
+        bucket: "taichi-game-database-backup",
+        latest: {
+          key: "taichiGame_2026-12-27_085536.sql.gz",
+          uploadedAt: "2026-12-27T08:55:53.083Z",
+          sizeBytes: 148996103,
+          ageHours: 3,
+          stale: false
+        },
+        recent: [
+          { key: "taichiGame_2026-12-27_085536.sql.gz", uploadedAt: "2026-12-27T08:55:53.083Z", sizeBytes: 148996103 }
+        ]
+      }
+    };
+
+    let countdown = REFRESH_INTERVAL_SEC;
+
+    function formatBytes(bytes) {
+      if (typeof bytes !== "number" || Number.isNaN(bytes) || bytes < 0) return "--";
+      if (bytes === 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "--";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("zh-TW", { hour12: false });
+    }
+
+    function setErrorBanner(msg) {
+      const el = document.getElementById("errorBanner");
+      if (!msg) {
+        el.style.display = "none";
+        el.textContent = "";
+      } else {
+        el.style.display = "block";
+        el.textContent = msg;
+      }
+    }
+
+    function renderDashboard(data, isMock = false) {
+      const safe = data && typeof data === "object" ? data : {};
+      const sites = Array.isArray(safe.sites) ? safe.sites : [];
+      const backups = safe.backups && typeof safe.backups === "object" ? safe.backups : {};
+      const latest = backups.latest && typeof backups.latest === "object" ? backups.latest : null;
+      const recent = Array.isArray(backups.recent) ? backups.recent : [];
+
+      const modeBadge = document.getElementById("dataModeBadge");
+      modeBadge.textContent = isMock ? "MOCK DATA" : "LIVE API";
+      modeBadge.className = `badge ${isMock ? "warn" : "ok"}`;
+
+      document.getElementById("lastChecked").textContent = formatDate(safe.checkedAt);
+      document.getElementById("rawJson").textContent = JSON.stringify(safe, null, 2);
+
+      const onlineCount = sites.filter((s) => Boolean(s && s.ok)).length;
+      document.getElementById("sitesOnline").textContent = `${onlineCount} / ${sites.length}`;
+
+      const latencies = sites
+        .map((s) => (s && typeof s.latencyMs === "number" ? s.latencyMs : null))
+        .filter((n) => n !== null);
+      const avg = latencies.length
+        ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+        : null;
+      document.getElementById("avgLatency").textContent = avg !== null ? `${avg} ms` : "-- ms";
+
+      const isStale = latest ? Boolean(latest.stale) : true;
+      const allSitesOk = sites.length > 0 && onlineCount === sites.length;
+
+      const overallEl = document.getElementById("overallStatus");
+      const overallSub = document.getElementById("overallSub");
+      const dot = document.getElementById("headerDot");
+
+      if (allSitesOk && !isStale) {
+        overallEl.textContent = "正常運作";
+        overallEl.style.color = "var(--ok)";
+        overallSub.textContent = "所有監控端點與備份均符合預期";
+        dot.style.background = "var(--ok)";
+        dot.style.boxShadow = "0 0 10px var(--ok)";
+      } else if (onlineCount > 0) {
+        overallEl.textContent = "部分異常";
+        overallEl.style.color = "var(--warn)";
+        overallSub.textContent = !allSitesOk ? "部分站點非 2xx 回應" : "資料庫備份逾時或缺失";
+        dot.style.background = "var(--warn)";
+        dot.style.boxShadow = "0 0 10px var(--warn)";
+      } else {
+        overallEl.textContent = "嚴重異常";
+        overallEl.style.color = "var(--err)";
+        overallSub.textContent = "監控端點皆無法正常回應";
+        dot.style.background = "var(--err)";
+        dot.style.boxShadow = "0 0 10px var(--err)";
+      }
+
+      const sitesGrid = document.getElementById("sitesGrid");
+      sitesGrid.innerHTML = sites.length
+        ? sites.map((s) => {
+            const ok = Boolean(s && s.ok);
+            const cspText = s.cspPresent
+              ? "Enforced"
+              : s.cspReportOnly
+                ? "Report-Only"
+                : "None";
+            return `
+              <div class="card">
+                <div class="site-head">
+                  <div class="site-name">${s.name || "--"}</div>
+                  <span class="badge ${ok ? "ok" : "err"}">${ok ? "ONLINE" : "ISSUE"}</span>
+                </div>
+                <div class="kv-row"><span>URL</span><span>${s.url || "--"}</span></div>
+                <div class="kv-row"><span>HTTP 狀態</span><span>${s.status ?? "--"}</span></div>
+                <div class="kv-row"><span>回應延遲</span><span>${typeof s.latencyMs === "number" ? `${s.latencyMs} ms` : "--"}</span></div>
+                <div class="kv-row"><span>CSP 政策</span><span>${cspText}</span></div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="card" style="color:var(--muted);">尚無站點探測資料</div>`;
+
+      document.getElementById("bucketMeta").textContent = `Bucket: ${backups.bucket || "--"}`;
+
+      if (latest) {
+        document.getElementById("latestKey").textContent = latest.key || "--";
+        document.getElementById("latestUploaded").textContent = `上傳時間：${formatDate(latest.uploadedAt)}`;
+        document.getElementById("latestSize").textContent = formatBytes(latest.sizeBytes);
+        document.getElementById("backupAge").textContent =
+          typeof latest.ageHours === "number" ? `${latest.ageHours} 小時` : "--";
+
+        const staleBadge = document.getElementById("staleBadge");
+        staleBadge.textContent = latest.stale ? "逾時 / 異常" : "正常（未逾時）";
+        staleBadge.className = `badge ${latest.stale ? "err" : "ok"}`;
+      } else {
+        document.getElementById("latestKey").textContent = "--";
+        document.getElementById("latestUploaded").textContent = "上傳時間：--";
+        document.getElementById("latestSize").textContent = "--";
+        document.getElementById("backupAge").textContent = "--";
+        const staleBadge = document.getElementById("staleBadge");
+        staleBadge.textContent = "無備份資料";
+        staleBadge.className = "badge warn";
+      }
+
+      const tbody = document.getElementById("recentBackupsBody");
+      if (recent.length) {
+        tbody.innerHTML = recent.map((item) => `
+          <tr>
+            <td>${item.key || "--"}</td>
+            <td>${formatDate(item.uploadedAt)}</td>
+            <td>${formatBytes(item.sizeBytes)}</td>
+          </tr>
+        `).join("");
+      } else {
+        tbody.innerHTML = `<tr><td colspan="3" style="color:var(--muted);">尚無備份紀錄</td></tr>`;
+      }
+    }
+
+    async function fetchStatus() {
+      countdown = REFRESH_INTERVAL_SEC;
+      document.getElementById("endpointFooter").textContent =
+        `API Endpoint: ${USE_MOCK_DATA ? "MOCK" : API_ENDPOINT}`;
+
+      if (USE_MOCK_DATA) {
+        setErrorBanner("");
+        renderDashboard(MOCK_DATA, true);
+        return;
+      }
+
+      try {
+        const res = await fetch(API_ENDPOINT, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} ${res.statusText}`);
         }
+        const json = await res.json();
+        setErrorBanner("");
+        renderDashboard(json, false);
+      } catch (err) {
+        console.error("Failed to fetch status:", err);
+        setErrorBanner(`無法取得即時狀態：${err.message || err}`);
+        renderDashboard({ checkedAt: new Date().toISOString(), sites: [], backups: { latest: null, recent: [] } }, false);
+      }
+    }
 
-        // 格式化工具函式
-        function formatBytes(bytes) {
-            if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-            const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-            return `${(bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 2)} ${units[idx]}`;
-        }
+    setInterval(() => {
+      document.getElementById("nowClock").textContent =
+        new Date().toLocaleString("zh-TW", { hour12: false });
+      countdown = Math.max(0, countdown - 1);
+      document.getElementById("countdownBadge").textContent = `自動更新 (${countdown}s)`;
+      if (countdown === 0) {
+        fetchStatus();
+      }
+    }, 1000);
 
-        function formatLocalDateTime(isoString) {
-            const d = new Date(isoString);
-            if (Number.isNaN(d.getTime())) return '--';
-            const pad = (n) => String(n).padStart(2, '0');
-            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-        }
+    document.getElementById("refreshBtn").addEventListener("click", fetchStatus);
+    document.getElementById("nowClock").textContent =
+      new Date().toLocaleString("zh-TW", { hour12: false });
 
-        function formatRelativeAge(isoString) {
-            const diffMs = Date.now() - new Date(isoString).getTime();
-            const diffMins = Math.max(0, Math.floor(diffMs / 60000));
-            if (diffMins < 1) return '剛剛';
-            if (diffMins < 60) return `${diffMins} 分鐘前`;
-            const diffHours = Math.floor(diffMins / 60);
-            if (diffHours < 48) return `${diffHours} 小時前`;
-            const diffDays = Math.floor(diffHours / 24);
-            return `${diffDays} 天前`;
-        }
-
-        function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, (m) => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            })[m]);
-        }
-
-        function showToast(message, type = 'info') {
-            const bar = document.getElementById('toast-bar');
-            const styles = {
-                info: 'bg-zinc-900 border-zinc-700 text-zinc-200',
-                success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
-                error: 'bg-red-500/10 border-red-500/30 text-red-300',
-            };
-            bar.className = `rounded-lg px-4 py-2.5 text-xs sm:text-sm font-medium border flex items-center justify-between transition-all ${styles[type] || styles.info}`;
-            bar.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" onclick="this.parentElement.classList.add('hidden')" class="ml-4 opacity-70 hover:opacity-100 cursor-pointer">✕</button>`;
-            clearTimeout(window.__toastTimer);
-            window.__toastTimer = setTimeout(() => bar.classList.add('hidden'), 3500);
-        }
-
-        /**
-         * 渲染儀表板內容
-         */
-        function renderDashboard(data) {
-            document.getElementById('last-updated').textContent = formatLocalDateTime(data.generatedAt);
-
-            // 1. 計算 KPI
-            const sites = data.sites || [];
-            const onlineCount = sites.filter((s) => s.status === 'up').length;
-            const avgLatency = sites.length
-                ? Math.round(sites.reduce((acc, s) => acc + (s.latencyMs || 0), 0) / sites.length)
-                : 0;
-
-            const backupAgeHours = (Date.now() - new Date(data.backup.latest.uploadedAt).getTime()) / 3600000;
-            const isBackupStale = backupAgeHours > CONFIG.BACKUP_STALE_HOURS;
-            const allHealthy = onlineCount === sites.length && !isBackupStale;
-
-            const overallEl = document.getElementById('kpi-overall-status');
-            if (allHealthy) {
-                overallEl.textContent = '正常運作';
-                overallEl.className = 'text-xl sm:text-2xl font-bold text-emerald-400';
-            } else if (onlineCount === sites.length && isBackupStale) {
-                overallEl.textContent = '備份逾期警告';
-                overallEl.className = 'text-xl sm:text-2xl font-bold text-amber-400';
-            } else {
-                overallEl.textContent = '偵測到異常';
-                overallEl.className = 'text-xl sm:text-2xl font-bold text-red-400';
-            }
-
-            document.getElementById('kpi-sites-online').textContent = `${onlineCount} / ${sites.length}`;
-            document.getElementById('kpi-avg-latency').textContent = String(avgLatency);
-            document.getElementById('kpi-backup-age').textContent = formatRelativeAge(data.backup.latest.uploadedAt);
-
-            const kpiBackupPill = document.getElementById('kpi-backup-pill');
-            if (isBackupStale) {
-                kpiBackupPill.textContent = '逾期警示';
-                kpiBackupPill.className = 'text-xs px-2 py-0.5 rounded-full font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20';
-            } else {
-                kpiBackupPill.textContent = '正常';
-                kpiBackupPill.className = 'text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
-            }
-
-            // 2. 渲染站點卡片
-            const grid = document.getElementById('sites-grid');
-            grid.innerHTML = sites.map((site) => {
-                const isUp = site.status === 'up';
-                const statusBadge = isUp
-                    ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>HTTP ${site.httpCode}</span>`
-                    : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-red-500/10 text-red-400 border border-red-500/20"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>HTTP ${site.httpCode || 'ERR'}</span>`;
-
-                const cspBadge = site.cspStatus === 'Enforcing'
-                    ? `<span class="px-2 py-0.5 rounded text-xs font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Enforcing</span>`
-                    : `<span class="px-2 py-0.5 rounded text-xs font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20">${escapeHtml(site.cspStatus)}</span>`;
-
-                const sslColor = site.sslDaysLeft <= 14 ? 'text-red-400' : (site.sslDaysLeft <= 30 ? 'text-amber-400' : 'text-zinc-200');
-
-                const sparkBars = (site.sparkline || []).map((v) => {
-                    const color = v === 1 ? 'bg-emerald-500/80 hover:bg-emerald-400' : (v === 0.5 ? 'bg-amber-400/80' : 'bg-red-500/80');
-                    const h = v === 1 ? 'h-5' : (v === 0.5 ? 'h-3.5' : 'h-2');
-                    return `<div class="flex-1 ${h} ${color} rounded-[2px] transition-colors" title="${v === 1 ? '正常' : (v === 0.5 ? '回應偏慢' : '異常')}"></div>`;
-                }).join('');
-
-                return `
-                    <article class="bg-zinc-900/70 border border-zinc-800/80 hover:border-zinc-700/80 rounded-xl p-5 flex flex-col justify-between gap-4 transition">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <h3 class="text-base font-mono font-semibold text-white truncate">${escapeHtml(site.domain)}</h3>
-                                <p class="text-xs text-zinc-400 mt-0.5">${escapeHtml(site.label)}</p>
-                            </div>
-                            ${statusBadge}
-                        </div>
-
-                        <!-- 迷你可用率長條圖 -->
-                        <div class="space-y-1.5">
-                            <div class="flex items-center justify-between text-xs">
-                                <span class="text-zinc-500">近 24 次探測可用率</span>
-                                <span class="font-mono font-medium text-emerald-400">${site.uptimePct.toFixed(2)}%</span>
-                            </div>
-                            <div class="flex items-end gap-[3px] h-5 w-full">
-                                ${sparkBars}
-                            </div>
-                        </div>
-
-                        <!-- 關鍵指標 -->
-                        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-zinc-800/80 text-xs">
-                            <div>
-                                <div class="text-zinc-500 mb-1">延遲</div>
-                                <div class="font-mono font-semibold text-white">${site.latencyMs} ms</div>
-                            </div>
-                            <div>
-                                <div class="text-zinc-500 mb-1">CSP 狀態</div>
-                                <div>${cspBadge}</div>
-                            </div>
-                            <div class="text-right">
-                                <div class="text-zinc-500 mb-1">SSL 到期</div>
-                                <div class="font-mono font-semibold ${sslColor}">${site.sslDaysLeft} 天</div>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center justify-between text-[11px] font-mono text-zinc-500">
-                            <span>最後檢查</span>
-                            <span>${formatLocalDateTime(site.lastCheckedAt)}</span>
-                        </div>
-                    </article>
-                `;
-            }).join('');
-
-            // 3. 渲染最新備份摘要
-            const latest = data.backup.latest;
-            document.getElementById('latest-backup-filename').textContent = latest.filename;
-            document.getElementById('latest-backup-time').textContent = `${formatLocalDateTime(latest.uploadedAt)} (${formatRelativeAge(latest.uploadedAt)})`;
-            document.getElementById('latest-backup-size').textContent = formatBytes(latest.sizeBytes);
-
-            const latestBadge = document.getElementById('latest-backup-badge');
-            if (isBackupStale) {
-                latestBadge.textContent = `逾期警示 (> ${CONFIG.BACKUP_STALE_HOURS} 小時)`;
-                latestBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20';
-            } else {
-                latestBadge.textContent = '正常（未逾期）';
-                latestBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
-            }
-
-            // 4. 渲染近 5 筆備份表格與容量趨勢
-            const history = (data.backup.history || []).slice(0, 5);
-            const tbody = document.getElementById('backup-table-body');
-            tbody.innerHTML = history.map((item, idx) => {
-                const prev = history[idx + 1];
-                let trendHtml = '<span class="text-zinc-600">—</span>';
-                if (prev && prev.sizeBytes > 0) {
-                    const deltaPct = ((item.sizeBytes - prev.sizeBytes) / prev.sizeBytes) * 100;
-                    const sign = deltaPct >= 0 ? '+' : '';
-                    const color = deltaPct < -15 ? 'text-red-400' : 'text-emerald-400';
-                    trendHtml = `<span class="${color}">${sign}${deltaPct.toFixed(2)}%</span>`;
-                }
-                const rowAgeHours = (Date.now() - new Date(item.uploadedAt).getTime()) / 3600000;
-                const rowStatus = idx === 0 && rowAgeHours > CONFIG.BACKUP_STALE_HOURS
-                    ? '<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20">逾期</span>'
-                    : '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">已完成</span>';
-
-                return `
-                    <tr class="hover:bg-zinc-800/30 transition">
-                        <td class="py-3 px-4 sm:px-6 text-zinc-200 whitespace-nowrap">${escapeHtml(item.filename)}</td>
-                        <td class="py-3 px-4 text-zinc-400 whitespace-nowrap">${formatLocalDateTime(item.uploadedAt)}</td>
-                        <td class="py-3 px-4 text-right text-white whitespace-nowrap">${formatBytes(item.sizeBytes)}</td>
-                        <td class="py-3 px-4 whitespace-nowrap">${trendHtml}</td>
-                        <td class="py-3 px-4 sm:px-6 text-right whitespace-nowrap">${rowStatus}</td>
-                    </tr>
-                `;
-            }).join('');
-
-            // 5. 更新 JSON 範例面板內容
-            document.getElementById('json-schema-preview').textContent = JSON.stringify(data, null, 2);
-        }
-
-        /**
-         * 載入狀態資料（預設模擬資料，日後切換為 Worker API fetch）
-         */
-        async function fetchStatus(isManual = false) {
-            const refreshIcon = document.getElementById('refresh-icon');
-            refreshIcon.classList.add('animate-spin');
-
-            try {
-                let payload;
-                if (CONFIG.USE_MOCK_DATA) {
-                    // 模擬網路延遲感
-                    await new Promise((r) => setTimeout(r, isManual ? 350 : 120));
-                    payload = buildMockPayload();
-                } else {
-                    const res = await fetch(CONFIG.API_ENDPOINT, { cache: 'no-store' });
-                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                    payload = await res.json();
-                }
-
-                renderDashboard(payload);
-                if (isManual) showToast('監控資料已重新整理完成', 'success');
-            } catch (err) {
-                console.error('Failed to fetch status:', err);
-                showToast(`無法讀取監控資料：${err.message}`, 'error');
-            } finally {
-                setTimeout(() => refreshIcon.classList.remove('animate-spin'), 300);
-                secondsLeft = CONFIG.AUTO_REFRESH_SECONDS;
-                updateCountdownLabel();
-            }
-        }
-
-        // 即時時鐘
-        function updateClock() {
-            const now = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            document.getElementById('live-clock').textContent =
-                `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-        }
-
-        // 自動更新倒數控制
-        let secondsLeft = CONFIG.AUTO_REFRESH_SECONDS;
-        function updateCountdownLabel() {
-            const enabled = document.getElementById('auto-refresh-toggle').checked;
-            document.getElementById('countdown-badge').textContent = enabled ? `(${secondsLeft}s)` : '(已暫停)';
-        }
-
-        setInterval(() => {
-            updateClock();
-            if (!document.getElementById('auto-refresh-toggle').checked) return;
-            secondsLeft -= 1;
-            if (secondsLeft <= 0) {
-                fetchStatus(false);
-            } else {
-                updateCountdownLabel();
-            }
-        }, 1000);
-
-        // 事件綁定
-        document.getElementById('refresh-btn').addEventListener('click', () => fetchStatus(true));
-        document.getElementById('auto-refresh-toggle').addEventListener('change', () => {
-            secondsLeft = CONFIG.AUTO_REFRESH_SECONDS;
-            updateCountdownLabel();
-        });
-
-        // 折疊面板切換
-        const apiToggleBtn = document.getElementById('api-toggle-btn');
-        const apiPanel = document.getElementById('api-panel-content');
-        const apiLabel = document.getElementById('api-toggle-label');
-        const apiChevron = document.getElementById('api-toggle-chevron');
-        let isApiOpen = false;
-
-        apiToggleBtn.addEventListener('click', () => {
-            isApiOpen = !isApiOpen;
-            if (isApiOpen) {
-                apiPanel.style.maxHeight = apiPanel.scrollHeight + 'px';
-                apiPanel.style.opacity = '1';
-                apiLabel.textContent = '收合面板';
-                apiChevron.classList.add('rotate-180');
-            } else {
-                apiPanel.style.maxHeight = '0px';
-                apiPanel.style.opacity = '0';
-                apiLabel.textContent = '展開檢視';
-                apiChevron.classList.remove('rotate-180');
-            }
-        });
-
-        // 複製 JSON（使用 execCommand 確保 iFrame 環境相容）
-        document.getElementById('copy-json-btn').addEventListener('click', () => {
-            const text = document.getElementById('json-schema-preview').textContent;
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            try {
-                document.execCommand('copy');
-                showToast('已複製 /api/status JSON 範例至剪貼簿', 'success');
-            } catch (e) {
-                showToast('複製失敗，請手動選取內容', 'error');
-            }
-            document.body.removeChild(textarea);
-        });
-
-        // 初始化
-        updateClock();
-        updateCountdownLabel();
-        fetchStatus(false);
-    </script>
+    fetchStatus();
+  </script>
 </body>
 </html>
